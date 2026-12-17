@@ -104,6 +104,18 @@ fn resolve_neural_api_endpoint_with(
 ///
 /// Includes all registered methods, capability domains, signal tier,
 /// cost hints, and latency estimates per Wave 43 blurb.
+/// The neural API requires `socket` as a string. A UDS path is the path itself.
+fn announce_socket(endpoint: &TransportEndpoint) -> String {
+    match endpoint {
+        TransportEndpoint::Uds { path } => path.clone(),
+        TransportEndpoint::Tcp { host, port } => format!("{host}:{port}"),
+        TransportEndpoint::MeshRelay { peer_id, capability } => {
+            format!("mesh://{peer_id}/{capability}")
+        }
+        &_ => format!("{endpoint:?}"),
+    }
+}
+
 fn build_announce_payload(own_endpoint: &TransportEndpoint, version: &str) -> serde_json::Value {
     let methods: Vec<&str> = niche::CAPABILITIES.to_vec();
 
@@ -112,6 +124,7 @@ fn build_announce_payload(own_endpoint: &TransportEndpoint, version: &str) -> se
         "method": "primal.announce",
         "params": {
             "primal": niche::NICHE_ID,
+            "socket": announce_socket(own_endpoint),
             "endpoint": own_endpoint,
             "pid": std::process::id(),
             "capabilities": ["provenance", "attribution", "braid"],
@@ -189,6 +202,7 @@ mod tests {
         let params = payload.get("params").unwrap();
 
         assert_eq!(params["primal"], "sweetgrass");
+        assert_eq!(params["socket"], "/tmp/biomeos/sweetgrass.sock");
         assert_eq!(params["endpoint"]["transport"], "uds");
         assert_eq!(params["endpoint"]["path"], "/tmp/biomeos/sweetgrass.sock");
         assert_eq!(params["version"], "0.7.37");
@@ -227,6 +241,7 @@ mod tests {
         let payload = build_announce_payload(&ep, "0.7.61");
         let params = payload.get("params").unwrap();
 
+        assert_eq!(params["socket"], "127.0.0.1:9100");
         assert_eq!(params["endpoint"]["transport"], "tcp");
         assert_eq!(params["endpoint"]["host"], "127.0.0.1");
         assert_eq!(params["endpoint"]["port"], 9100);
